@@ -89,7 +89,7 @@ GitHub 저장소 (private)
 - [x] (2026-11-09) 킥오프 시간 변경·확정·연기 감지: `etl/fetch_fixtures.py` → `notifications`(KICKOFF_CHANGE) 대기열 → 카톡 안내 + 리마인드 재설정. 캘린더는 다음 동기화에서 자동 수정
 
 - [x] (2026-11-29) 텔레그램 봇 알림 추가 (사용자 결정: 카톡 '나와의 채팅'이 개인 메모와 섞여 불편, 카카오 채널 메시지는 사업자 필요) — `notify/telegram.py`(Bot API, 무료) + 발송 스크립트 `notify/send_kakao.py` → **`notify/send_alerts.py`** 로 이름 변경, 채널(kakao_memo / telegram)별 중복 방지·한 채널 실패해도 다른 채널 계속. 일정 변경 대기열(`etl/fetch_fixtures.py`)도 채널별, 오류·복구 알림(`scripts/notify_status.py`)도 텔레그램 동시 발송. 설정 안 된 채널은 조용히 건너뜀. 설정 도우미 `scripts/telegram_setup.py`(chat id 찾기·.env 저장·시험 발송)
-- [ ] **사용자 작업 필요: @BotFather 로 봇 생성 → `.env` 에 `TELEGRAM_BOT_TOKEN` → 봇에게 /start → `python scripts/telegram_setup.py` → GitHub Secrets `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID` (웹 UI)**
+- [x] (2026-11-29) 텔레그램 설정 완료 — 봇 @jyamanutdbot, GitHub Secrets 등록, 수동 실행에서 텔레그램 발송 1건 확인
 - [ ] 텔레그램으로 실제 알림 확인 후 카톡 끌지 결정 (끄면 카카오 Secrets 삭제만으로 중단됨, 토큰 갱신 PAT 도 불필요)
 
 ### STEP 4. 경기 결과 요약 + 카톡 전송 (무료 템플릿 방식)
