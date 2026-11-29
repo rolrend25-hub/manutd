@@ -402,6 +402,7 @@ p.summary { margin: 0; font-size: 16px; line-height: 1.75; }
 @media (prefers-reduced-motion: reduce) { .lb-on { animation: none; } }
 .lb-score { font-size: 17px; }
 .lb-score strong { font: 26px/1 var(--display); color: var(--gold); margin: 0 6px; letter-spacing: 1px; }
+.lb-vs { opacity: .6; font-size: 13px; margin: 0 4px; }
 .lb-goals { flex-basis: 100%; font-size: 13px; color: #d8d8d8; }
 .lb-src { flex-basis: 100%; font-size: 11px; color: #8a8a8a; }
 .lb-wait { font-size: 14px; color: #d8d8d8; }

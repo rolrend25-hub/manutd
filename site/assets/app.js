@@ -138,6 +138,10 @@
     const goals = (side) => L.goals.filter((g) => g.side === side).map((g) => `${esc(g.player)}${g.n > 1 ? ` ×${g.n}` : ""}${g.og ? " (자책)" : ""}`).join(", ");
     const reds = L.reds.map((r) => `🟥 ${esc(r.player)} (${nm(r.side === "h" ? L.home : L.away)})`).join(" · ");
     const gh = goals("h"), ga = goals("a");
+    // 킥오프 전에는 0-0 대신 '곧 킥오프'만 (경기 시작으로 오해하지 않도록)
+    if (L.status === "pre") return `<span class="lb-status">곧 킥오프</span>
+      <span class="lb-score"><b>${nm(L.home)}</b> <span class="lb-vs">vs</span> <b>${nm(L.away)}</b></span>
+      <span class="lb-src">${koDT(m.kickoff_utc)} KST 시작 · 시작되면 실시간 스코어가 여기에 표시됩니다</span>`;
     return `<span class="lb-status">${st}</span>
       <span class="lb-score"><b>${nm(L.home)}</b> <strong>${sc(L.home.score)} - ${sc(L.away.score)}</strong> <b>${nm(L.away)}</b></span>
       ${gh || ga ? `<span class="lb-goals">⚽ ${gh ? `${nm(L.home)}: ${gh}` : ""}${gh && ga ? " / " : ""}${ga ? `${nm(L.away)}: ${ga}` : ""}</span>` : ""}
