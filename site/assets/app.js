@@ -637,7 +637,7 @@
       ? `<span class="sb-next">결과 반영 대기<span class="long"> · 30분마다 확인</span></span>`
       : `<span class="sb-next">다음 갱신 <b>~${esc(dateTime(new Date(n.t).toISOString(), KST))}</b>${n.kind === "result" ? `<span class="long"> (${esc(n.m.opponent)}전 후)</span>` : ""}</span>`;
     document.getElementById("sync-text").innerHTML =
-      `<span>${stale ? "갱신 지연 · " : ""}데이터 기준 <b>${esc(dateTime(sync, KST))}</b><span class="long"> · ${ago(sync)}</span></span><span class="sb-sep" aria-hidden="true">|</span>${next}`;
+      `<span>${stale ? "갱신 지연 · " : ""}<span class="lbl">데이터 기준 </span><b>${esc(dateTime(sync, KST))}</b><span class="long"> · ${ago(sync)}</span></span><span class="sb-sep" aria-hidden="true">|</span>${next}`;
     const SRC = { "football-data": "일정·순위", fpl: "선수", rss: "뉴스", deepl: "뉴스 번역", wikipedia: "위키백과", "api-football": "과거 시즌" };
     badge.title = [
       "데이터 기준 = 이 페이지 데이터가 마지막으로 갱신된 시각, 다음 갱신 = 예상 갱신 시각 (모두 한국 시간).",
