@@ -70,7 +70,7 @@ GitHub 저장소 (private)
 
 ### STEP 2. 웹페이지
 - [x] (초안 2026-11-09) 디자인: 레드(#DA291C)·블랙·화이트 + 골드/블루 포인트, Anton + Noto Sans KR → `site/assets/style.css`
-- [ ] 로고·올드 트래포드 이미지 기반 헤더 (초안은 'MU' 텍스트 마크 + CSS 그라데이션으로 대체 중)
+- [x] (2026-11-29) 로고·올드 트래포드 이미지 헤더 — 엠블럼은 football-data 이미지 링크(저장소 미업로드, 실패 시 'MU' 마크), 배경은 Wikimedia Commons 'Old Trafford (interior)' (Stacey MacNaught, **CC BY 2.0**) 1600px 축소본 `site/assets/img/old-trafford.jpg` + 검정 오버레이. 푸터에 저작자·라이선스 표기, `docs/approved_assets.txt` 등록
 - [x] (2026-11-12) 페이지 `site/index.html` + `site/assets/app.js`: 홈(다음 경기 바·프리뷰·뉴스) / 일정·결과(대회 필터) / 순위(PL·UCL) / 선수(포지션 필터) / 이적(시즌별·Check 열) / 역사(우승·연표·감독) / 시즌 기록(시대 필터) / 경기 상세 `#match/<id>`(득점·카드·출전 선수·템플릿 요약)
 - [x] DB → JSON export `scripts/export_site_data.py` (→ `site/data/data.json`, `data.js`) + GitHub Pages 자동 배포
 - [x] 경기 상세 페이지 `#match/<id>` (2026-11-09): 스코어 클릭 → 득점·도움·카드·최고 활약·경기 요약

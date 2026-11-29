@@ -47,8 +47,13 @@ img { max-width: 100%; }
 /* ---------- header ---------- */
 .site-header {
   position: sticky; top: 0; z-index: 10;
-  background: var(--black); color: #fff;
+  color: #fff;
   border-bottom: 4px solid var(--red);
+  /* 올드 트래포드 스탠드 사진(CC BY 2.0, 출처는 푸터)에 검정 막을 덧씌워 글자 대비 유지 */
+  background:
+    linear-gradient(90deg, rgba(17,17,17,.94) 0%, rgba(17,17,17,.80) 45%, rgba(17,17,17,.62) 100%),
+    url("img/old-trafford.jpg") center 58% / cover no-repeat,
+    var(--black);
 }
 .header-inner { display: flex; align-items: center; gap: 16px; min-height: 64px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
@@ -243,6 +248,7 @@ table.data td.pts { font-weight: 900; }
 
 .site-footer { margin-top: 40px; padding: 20px 0 32px; background: var(--black); color: #9a9a9a; font-size: 12px; }
 .site-footer p { margin: 4px 0; }
+.site-footer a { color: #c8c8c8; }
 
 /* ---------- players ---------- */
 .leader { display: flex; gap: 14px; align-items: center; }
