@@ -1,0 +1,6 @@
+{
+  "name": "manutd-live",
+  "private": true,
+  "description": "맨유 PL 실시간 스코어 중계 함수 (Vercel). 의존성 없음.",
+  "engines": { "node": ">=18" }
+}

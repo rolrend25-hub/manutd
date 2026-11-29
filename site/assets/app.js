@@ -97,6 +97,10 @@
     const el = document.getElementById("countdown");
     if (!el) return;
     const diff = new Date(el.dataset.kickoff).getTime() - Date.now();
+    if (diff <= 0 && liveData && el.classList.contains("compact")) {
+      el.innerHTML = liveData.status === "live" ? `<b>LIVE</b> ${liveData.minute}'` : liveData.status === "ft" ? `<b>FT</b> 종료` : `<b>킥오프</b>`;
+      return;
+    }
     if (diff <= 0) { el.innerHTML = `<div style="min-width:auto;padding:8px 16px"><b style="font-size:22px">킥오프</b><span>경기 중 또는 결과 대기</span></div>`; return; }
     const d = Math.floor(diff / 864e5), h = Math.floor(diff / 36e5) % 24, mi = Math.floor(diff / 6e4) % 60, s = Math.floor(diff / 1e3) % 60;
     const p = (n) => String(n).padStart(2, "0");
@@ -115,9 +119,50 @@
 
   // 이 사이트는 하루 몇 번만 갱신 → 경기 중에는 실시간 스코어를 바깥 링크로 안내
   const BBC_LIVE = "https://www.bbc.com/sport/football/teams/manchester-united/scores-fixtures";
+  // PL 경기는 Vercel 중계 함수(live/api/live.js, FPL 데이터)로 30~60초마다 실시간 스코어를 받아 표시
+  const LIVE_API = "https://manutd-live.vercel.app/api/live";
+  const LIVE_POLL_MS = 45e3;
+  let liveData = null, liveFail = 0;
+  const inLiveWindow = (m) => {
+    const k = new Date(m.kickoff_utc).getTime(), t = Date.now();
+    return m.kickoff_confirmed && t >= k - 15 * 6e4 && t <= k + 150 * 6e4;
+  };
+  const liveTarget = () => { const m = upcoming[0]; return m && m.comp === "PL" && inLiveWindow(m) ? m : null; };
+  function liveBoxHtml(m) {
+    const L = liveData;
+    if (!L) return `<span class="lb-wait">실시간 스코어 불러오는 중…</span>`;
+    const opp = esc(m.opponent);
+    const nm = (sd) => (sd.is_mu ? "맨유" : opp);
+    const sc = (v) => (v == null ? 0 : v);
+    const st = L.status === "live" ? `<span class="lb-on">LIVE</span> ${L.minute}'` : L.status === "ft" ? "경기 종료 <small>(결과 정리 전)</small>" : "킥오프 전";
+    const goals = (side) => L.goals.filter((g) => g.side === side).map((g) => `${esc(g.player)}${g.n > 1 ? ` ×${g.n}` : ""}${g.og ? " (자책)" : ""}`).join(", ");
+    const reds = L.reds.map((r) => `🟥 ${esc(r.player)} (${nm(r.side === "h" ? L.home : L.away)})`).join(" · ");
+    const gh = goals("h"), ga = goals("a");
+    return `<span class="lb-status">${st}</span>
+      <span class="lb-score"><b>${nm(L.home)}</b> <strong>${sc(L.home.score)} - ${sc(L.away.score)}</strong> <b>${nm(L.away)}</b></span>
+      ${gh || ga ? `<span class="lb-goals">⚽ ${gh ? `${nm(L.home)}: ${gh}` : ""}${gh && ga ? " / " : ""}${ga ? `${nm(L.away)}: ${ga}` : ""}</span>` : ""}
+      ${reds ? `<span class="lb-goals">${reds}</span>` : ""}
+      <span class="lb-src">FPL 기준 · 1~2분 지연될 수 있음</span>`;
+  }
+  async function pollLive() {
+    const m = liveTarget();
+    if (!m) { liveData = null; return; }
+    if (document.hidden) return;
+    try {
+      const r = await fetch(LIVE_API, { cache: "no-store" });
+      const j = await r.json();
+      const L = j && j.ok && j.match;
+      // 사이트 일정과 FPL 경기가 같은 경기인지 킥오프 시각으로 확인 (6시간 이내)
+      if (L && Math.abs(Date.parse(L.kickoff_utc) - Date.parse(m.kickoff_utc)) < 6 * 3600e3) { liveData = L; liveFail = 0; }
+      else liveData = null;
+    } catch (e) { liveFail++; }
+    const box = document.getElementById("live-box");
+    if (box) box.innerHTML = liveFail >= 3 && !liveData ? `<span class="lb-wait">실시간 스코어를 불러오지 못했어요 · <a href="${BBC_LIVE}" target="_blank" rel="noopener">BBC Sport</a></span>` : liveBoxHtml(m);
+  }
   function liveNote(m) {
     const k = new Date(m.kickoff_utc).getTime(), t = Date.now();
     if (!m.kickoff_confirmed || t < k - 15 * 6e4 || t > k + 150 * 6e4) return "";
+    if (m.comp === "PL") return `<div class="live-box" id="live-box" aria-live="polite">${liveBoxHtml(m)}</div>`;
     return `<p class="live-note">⚽ 지금 경기 중이에요. 이 사이트는 경기 후 30분~1시간 뒤에 결과가 반영됩니다. 실시간 스코어: <a href="${BBC_LIVE}" target="_blank" rel="noopener">BBC Sport</a></p>`;
   }
 
@@ -601,6 +646,8 @@
   });
   window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
   setInterval(tickCountdown, 1000);
+  pollLive(); setInterval(pollLive, LIVE_POLL_MS);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollLive(); });
 
   // 헤더 팀 명칭 옆 공식 엠블럼
   document.querySelector(".brand-mark").outerHTML = muCrest("brand-mark");

@@ -100,6 +100,12 @@ GitHub 저장소 (private)
 - [x] (2026-11-12) 시즌 전환 자동 처리 `etl/season_rollover.py` — 매 동기화 맨 앞. football-data PL currentSeason 시작 연도 = 현재 시즌+1 이고 6월 1일 이후면 새 시즌 추가·`is_current` 전환 → 지난 시즌 최종 순위(is_final)·결과·컵·이적 재수집 + `backfill_history.py` → ⚠ 알림 1회. FPL 이 아직 지난 시즌이면 `fetch_players.py` 는 대기(덮어쓰기 방지). 검증은 새 시즌 개막 전(종료 경기 0) 일정·순위표 비어 있음을 경고로 처리. 시뮬레이션(복사본 DB, `MANUTD_DB`·`--force-year`)으로 확인
 - [x] (2026-11-12) 역대 시즌 기록 매일 갱신 — `backfill_history.py` 를 매 동기화에 포함 (위키 수정·지난 시즌 결과 반영, 현재 시즌은 건드리지 않음)
 
+### STEP 6. PL 실시간 스코어 (2026-11-29 사용자 결정: Vercel 중계 함수 방식)
+- [x] (2026-11-29) `live/api/live.js` — Vercel 서버리스 함수. FPL 공개 API(키 없음, 브라우저 직접 호출은 CORS 차단)를 대신 받아 맨유 현재/다음 PL 경기의 상태(pre/live/ft)·진행 시간·스코어·득점자(자책골 포함)·퇴장을 JSON 으로 전달. Vercel CDN 캐시 30초(FPL 호출 최대 분당 2회 남짓), 허용 Origin 만 CORS 응답, 비밀값·LLM 없음. `live/vercel.json` 의 ignoreCommand 로 `live/` 가 바뀐 커밋에만 Vercel 빌드(봇 30분 커밋에는 빌드 안 함). 실제 FPL 데이터로 pre/ft/live(시뮬레이션) 검증
+- [x] (2026-11-29) 사이트: PL 경기 킥오프 15분 전~150분 후에만 45초마다 호출(탭이 숨겨지면 멈춤) → 다음 경기 바 아래 실시간 박스(LIVE 분·스코어·득점자·퇴장) + 카운트다운 자리에 LIVE 분 표시. 3번 연속 실패 시 BBC Sport 링크로 대체. 챔스·컵 대회는 무료 실시간 출처가 없어 기존 안내 문구 유지
+- [ ] **사용자 작업 필요: Vercel 가입(GitHub 로그인) → 저장소 `rolrend25-hub/manutd` Import → Project Name `manutd-live`, Root Directory `live`, Framework Preset `Other` → Deploy.** 주소가 `https://manutd-live.vercel.app` 가 아니면 `site/assets/app.js` 의 `LIVE_API` 수정
+- [ ] 배포 후 실제 경기(12-03 05:15 KST 뉴캐슬 원정)에서 동작 확인
+
 ## 결정 사항 (2026-11-08 확정)
 1. 호스팅: **GitHub Pages + GitHub Actions** (무료, 정적). 무료 계정은 private 저장소 Pages 불가 → **public 저장소**로 결정 (2026-11-09). 비밀값은 Actions Secrets 에만, 커밋 전 자동 검사로 차단
 2. 데이터 API: **무료 플랜만 사용**. API-Football 무료가 현재 시즌을 막으면 유료 결제 없이 **football-data + FPL** 로 구성 (PL 외 대회 선수 스탯·상세 이벤트는 제외 또는 football-data 범위 내에서만 표시). API-Football은 접근 가능한 범위에서 보조로만 사용

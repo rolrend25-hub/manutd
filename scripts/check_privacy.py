@@ -46,6 +46,7 @@ ALLOWED = [
     "docs/*.md", "docs/*.txt", "docs/*/*.html", "docs/*/*.md", "docs/*/*.png",
     "site/index.html", "site/*.html", "site/assets/*.css", "site/assets/*.js", "site/assets/img/*",
     "site/data/data.json", "site/data/data.js", "site/data/archive.js",
+    "live/api/*.js", "live/package.json", "live/vercel.json",
 ]
 
 MEDIA_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp", ".tif", ".tiff",
