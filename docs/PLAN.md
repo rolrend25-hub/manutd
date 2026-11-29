@@ -103,7 +103,7 @@ GitHub 저장소 (private)
 ### STEP 6. PL 실시간 스코어 (2026-11-29 사용자 결정: Vercel 중계 함수 방식)
 - [x] (2026-11-29) `live/api/live.js` — Vercel 서버리스 함수. FPL 공개 API(키 없음, 브라우저 직접 호출은 CORS 차단)를 대신 받아 맨유 현재/다음 PL 경기의 상태(pre/live/ft)·진행 시간·스코어·득점자(자책골 포함)·퇴장을 JSON 으로 전달. Vercel CDN 캐시 30초(FPL 호출 최대 분당 2회 남짓), 허용 Origin 만 CORS 응답, 비밀값·LLM 없음. `live/vercel.json` 의 ignoreCommand 로 `live/` 가 바뀐 커밋에만 Vercel 빌드(봇 30분 커밋에는 빌드 안 함). 실제 FPL 데이터로 pre/ft/live(시뮬레이션) 검증
 - [x] (2026-11-29) 사이트: PL 경기 킥오프 15분 전~150분 후에만 45초마다 호출(탭이 숨겨지면 멈춤) → 다음 경기 바 아래 실시간 박스(LIVE 분·스코어·득점자·퇴장) + 카운트다운 자리에 LIVE 분 표시. 3번 연속 실패 시 BBC Sport 링크로 대체. 챔스·컵 대회는 무료 실시간 출처가 없어 기존 안내 문구 유지
-- [ ] **사용자 작업 필요: Vercel 가입(GitHub 로그인) → 저장소 `rolrend25-hub/manutd` Import → Project Name `manutd-live`, Root Directory `live`, Framework Preset `Other` → Deploy.** 주소가 `https://manutd-live.vercel.app` 가 아니면 `site/assets/app.js` 의 `LIVE_API` 수정
+- [x] (2026-11-29) Vercel 배포 완료 — 프로젝트 `manutd-live`(저장소 `rolrend25-hub/manutd`, Root Directory `live`, Preset Other) → `https://manutd-live.vercel.app/api/live`. 확인: 200 응답·실데이터(뉴캐슬전 pre), 허용 Origin 만 CORS 헤더, 두 번째 요청 CDN 캐시 HIT. 첫 시도는 Vercel 이 복사본 저장소(`rolrend-manutd`)를 만들어 Python 으로 오인·실패 → Import 로 다시 생성
 - [ ] 배포 후 실제 경기(12-03 05:15 KST 뉴캐슬 원정)에서 동작 확인
 
 ## 결정 사항 (2026-11-08 확정)
