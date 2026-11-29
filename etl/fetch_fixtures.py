@@ -8,7 +8,7 @@
 * 무료 플랜은 스코어 반영이 지연될 수 있음 (경기 종료 후 상태가 한동안 TIMED 로 남기도 함).
 * 같은 경기는 match_fd_id 로 덮어쓰기(upsert) → 여러 번 실행해도 안전.
 * 다가오는 경기의 킥오프 시간 변경·확정·연기는 notifications 에 카톡 안내 대기열(KICKOFF_CHANGE)로 넣음
-  → notify/send_kakao.py 가 발송. 이미 보낸 리마인드는 새 시간 기준으로 다시 보내도록 초기화.
+  → notify/send_alerts.py 가 발송. 이미 보낸 리마인드는 새 시간 기준으로 다시 보내도록 초기화.
 """
 import argparse
 import sys
@@ -104,7 +104,7 @@ def upsert_match(con, row: dict) -> tuple[str, str | None]:
 
 
 def queue_schedule_notice(con, old, row: dict) -> None:
-    """다가오는 경기의 킥오프 변경·시간 확정·연기 → notifications(KICKOFF_CHANGE, kakao_memo) 대기열."""
+    """다가오는 경기의 킥오프 변경·시간 확정·연기 → notifications(KICKOFF_CHANGE) 채널별 대기열."""
     now = utc_now()
     if old["status"] in ("FINISHED", "CANCELLED") or max(old["kickoff_utc"], row["kickoff_utc"]) <= now:
         return
@@ -116,19 +116,27 @@ def queue_schedule_notice(con, old, row: dict) -> None:
         return
     ref = f"{old['kickoff_utc']}|{old['status']}|{old['kickoff_confirmed']}"
     # 아직 안 보낸 안내가 있으면 '처음 시간 → 최신 시간'으로 보이도록 이전 값 유지
+    for channel in NOTIFY_CHANNELS:
+        queue_one(con, old["id"], channel, now, ref)
+    print(f"  🔔 일정 안내 대기 ({', '.join(NOTIFY_CHANNELS)}): vs {row['opponent_name']} ({ref} → {row['kickoff_utc']}|{row['status']})")
+
+
+NOTIFY_CHANNELS = ("kakao_memo", "telegram")  # notify/send_alerts.py 의 채널 이름과 같아야 함
+
+
+def queue_one(con, match_id: int, channel: str, now: str, ref: str) -> None:
     con.execute(
         """INSERT INTO notifications (match_id, kind, channel, scheduled_utc, status, external_ref)
-           VALUES (?, 'KICKOFF_CHANGE', 'kakao_memo', ?, 'pending', ?)
+           VALUES (?, 'KICKOFF_CHANGE', ?, ?, 'pending', ?)
            ON CONFLICT(match_id, kind, channel) DO UPDATE SET
              scheduled_utc=excluded.scheduled_utc, sent_utc=NULL, error=NULL,
              external_ref=CASE WHEN notifications.status='pending' THEN notifications.external_ref
                                ELSE excluded.external_ref END,
              status='pending'""",
-        (old["id"], now, ref))
+        (match_id, channel, now, ref))
     # 이미 보낸 리마인드는 새 킥오프 기준으로 다시 판단하도록 지움
-    con.execute("DELETE FROM notifications WHERE match_id=? AND channel='kakao_memo' AND kind LIKE 'REMIND_%'",
-                (old["id"],))
-    print(f"  🔔 카톡 일정 안내 대기: vs {row['opponent_name']} ({ref} → {row['kickoff_utc']}|{row['status']})")
+    con.execute("DELETE FROM notifications WHERE match_id=? AND channel=? AND kind LIKE 'REMIND_%'",
+                (match_id, channel))
 
 
 def main() -> None:

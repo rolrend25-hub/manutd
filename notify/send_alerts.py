@@ -1,4 +1,8 @@
-"""카카오톡 경기 알림 발송 (STEP 3) — GitHub Actions 30분마다 실행.
+"""경기 알림 발송 (STEP 3) — GitHub Actions 30분마다 실행.
+
+채널 (설정된 것만, 채널마다 따로 중복 방지)
+  kakao_memo  카카오톡 '나와의 채팅' (KAKAO_REFRESH_TOKEN·KAKAO_REST_API_KEY)
+  telegram    텔레그램 봇 전용 대화방 (TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID) — 2026-11-29 추가
 
 보내는 것
   REMIND_D1       킥오프 24시간 전 (~ 킥오프 3시간 전까지 늦게라도)
@@ -8,9 +12,10 @@
                   PL 은 FPL 상세 확정(details_synced=1) 후, 늦어지면 킥오프 6시간 뒤. 최근 2일 경기만
 
 중복 방지: 보낸 기록을 notifications 테이블(match_id, kind, channel 고유)에 남기고 DB 를 커밋.
+새 채널을 처음 켜면 최근 2일 안의 경기 결과(RESULT)는 그 채널로 한 번 보내질 수 있음.
 킥오프 시간이 미정(kickoff_confirmed=0)인 경기는 리마인드하지 않음.
 
-사용법:  python notify/send_kakao.py [--dry-run]
+사용법:  python notify/send_alerts.py [--dry-run]
 GitHub Actions 에서는 DB 를 바꿨으면 GITHUB_OUTPUT 에 changed=true 기록 (→ 검증·커밋 단계 실행).
 """
 import os
@@ -23,11 +28,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "etl"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import connect, load_env, utc_now  # noqa: E402
 import kakao  # noqa: E402
+import telegram  # noqa: E402
 
 SEOUL, LONDON = ZoneInfo("Asia/Seoul"), ZoneInfo("Europe/London")
 WEEKDAY_KO = "월화수목금토일"
 MU = "Man United"
-CHANNEL = "kakao_memo"
 UPCOMING = ("SCHEDULED", "TIMED")
 
 RESULT_LOOKBACK = timedelta(days=2)      # 이보다 오래된 경기 결과는 보내지 않음 (첫 실행 시 몰아 보내기 방지)
@@ -92,7 +97,7 @@ def change_text(m, old_ref: str | None) -> str:
     return "\n".join(lines)
 
 
-def result_text(con, m) -> str | None:
+def result_text(con, m, limit: int = kakao.TEXT_LIMIT) -> str | None:
     a = con.execute("SELECT summary_ko, player_of_match FROM match_analyses WHERE match_id=?", (m["id"],)).fetchone()
     if not a or not a["summary_ko"]:
         return None
@@ -111,14 +116,14 @@ def result_text(con, m) -> str | None:
         when = fmt(parse(n["kickoff_utc"]), SEOUL) if n["kickoff_confirmed"] else "시간 미정"
         lines.append(f"다음: vs {n['opponent_name']} ({'홈' if n['home_away'] == 'H' else '원정'}) {when}")
     text = "\n".join(lines)
-    while len(text) > kakao.TEXT_LIMIT and len(lines) > 2:  # 길면 뒤쪽 부가 정보부터 뺌 (카드 → 순위 …)
+    while len(text) > limit and len(lines) > 2:  # 길면 뒤쪽 부가 정보부터 뺌 (카드 → 순위 …)
         drop = next((i for i, ln in enumerate(lines) if ln.startswith("카드:")), None)
         lines.pop(drop if drop is not None else -1)
         text = "\n".join(lines)
     return text
 
 
-def due_messages(con, now: datetime) -> list[tuple]:
+def due_messages(con, now: datetime, channel: str, limit: int) -> list[tuple]:
     """[(match_row, kind, text, old_ref)] — 지금 보내야 할 것."""
     rows = con.execute(
         """SELECT m.*, c.name AS comp_name FROM matches m
@@ -127,7 +132,7 @@ def due_messages(con, now: datetime) -> list[tuple]:
         ((now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
          (now + timedelta(days=400)).strftime("%Y-%m-%dT%H:%M:%SZ"))).fetchall()
     sent = {(r["match_id"], r["kind"]): r for r in con.execute(
-        "SELECT * FROM notifications WHERE channel=?", (CHANNEL,))}
+        "SELECT * FROM notifications WHERE channel=?", (channel,))}
     out = []
     for m in rows:
         ko = parse(m["kickoff_utc"])
@@ -142,7 +147,7 @@ def due_messages(con, now: datetime) -> list[tuple]:
         if (m["status"] == "FINISHED" and (m["id"], "RESULT") not in sent
                 and now - RESULT_LOOKBACK <= ko <= now
                 and (m["competition_code"] != "PL" or m["details_synced"] or now >= ko + RESULT_FALLBACK)):
-            text = result_text(con, m)
+            text = result_text(con, m, limit)
             if text:
                 out.append((m, "RESULT", text, None))
         # 3) 리마인드
@@ -156,14 +161,65 @@ def due_messages(con, now: datetime) -> list[tuple]:
     return out
 
 
-def record(con, match_id: int, kind: str, status: str, ref: str | None, error: str | None = None) -> None:
+def record(con, channel: str, match_id: int, kind: str, status: str, ref: str | None, error: str | None = None) -> None:
     con.execute(
         """INSERT INTO notifications (match_id, kind, channel, scheduled_utc, sent_utc, status, external_ref, error)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(match_id, kind, channel) DO UPDATE SET
              sent_utc=excluded.sent_utc, status=excluded.status, error=excluded.error""",
-        (match_id, kind, CHANNEL, utc_now(), utc_now() if status == "sent" else None, status, ref, error))
+        (match_id, kind, channel, utc_now(), utc_now() if status == "sent" else None, status, ref, error))
     con.commit()
+
+
+class Channel:
+    def __init__(self, name: str, label: str, limit: int, ready, sender):
+        self.name, self.label, self.limit, self.ready, self.sender = name, label, limit, ready, sender
+
+
+def channels(env: dict) -> list[Channel]:
+    def kakao_sender():
+        access = kakao.access_token(env)  # 실행당 한 번만 갱신
+        return lambda text, link: kakao.send_memo(access, text, link=link)
+    return [
+        Channel("kakao_memo", "카카오", kakao.TEXT_LIMIT,
+                bool(env.get("KAKAO_REFRESH_TOKEN") and env.get("KAKAO_REST_API_KEY")), kakao_sender),
+        Channel("telegram", "텔레그램", telegram.TEXT_LIMIT, telegram.configured(env),
+                lambda: (lambda text, link: telegram.send(env, text, link=link))),
+    ]
+
+
+def run_channel(con, ch: Channel, now: datetime, dry: bool) -> tuple[bool, bool]:
+    """→ (DB 변경 여부, 실패 여부). 한 채널이 실패해도 다른 채널은 계속."""
+    if not ch.ready:
+        # 설정 안 한 채널은 '사용 안 함'으로 보고 조용히 건너뜀 (⚠ 로 시작하면 알림 이슈가 열림)
+        print(f"{ch.label} 알림: 설정 없음 — 사용 안 함")
+        return False, False
+    todo = due_messages(con, now, ch.name, ch.limit)
+    if not todo:
+        print(f"{ch.label} 알림: 보낼 것 없음")
+        return False, False
+    changed = False
+    try:
+        send = None if dry else ch.sender()
+        for m, kind, text, ref in todo:
+            link = f"{kakao.SITE}#match/{m['id']}"
+            if text is None:
+                print(f"  - [{ch.label}] 건너뜀 {kind} {teams(m)} (이미 지난 경기)")
+                if not dry:
+                    record(con, ch.name, m["id"], kind, "skipped", ref)
+                    changed = True
+                continue
+            print(f"  > [{ch.label}] {'(dry-run) ' if dry else ''}{kind} {teams(m)}\n    " + text.replace("\n", "\n    "))
+            if dry:
+                continue
+            send(text, link)
+            record(con, ch.name, m["id"], kind, "sent", ref)
+            changed = True
+        print(f"OK - {ch.label} 알림 {'점검' if dry else '발송'} {len(todo)}건")
+        return changed, False
+    except Exception as e:  # noqa: BLE001
+        print(f"✗ {ch.label} 알림 실패: {str(e)[:200]}")
+        return changed, True
 
 
 def main() -> int:
@@ -172,32 +228,12 @@ def main() -> int:
     env = load_env()
     con = connect()
     now = datetime.now(timezone.utc)
-    todo = due_messages(con, now)
-    changed = False
+    changed = failed = False
     try:
-        if not todo:
-            print("카카오 알림: 보낼 것 없음")
-            return 0
-        if not env.get("KAKAO_REFRESH_TOKEN") or not env.get("KAKAO_REST_API_KEY"):
-            print(f"⚠ 카카오 알림 {len(todo)}건 대기 중이지만 KAKAO_REFRESH_TOKEN/REST_API_KEY 가 없어 보내지 못함")
-            return 0
-        token = None if dry else kakao.access_token(env)
-        for m, kind, text, ref in todo:
-            link = f"{kakao.SITE}#match/{m['id']}"
-            if text is None:
-                print(f"  - 건너뜀 {kind} {teams(m)} (이미 지난 경기)")
-                if not dry:
-                    record(con, m["id"], kind, "skipped", ref)
-                    changed = True
-                continue
-            print(f"  > {'(dry-run) ' if dry else ''}{kind} {teams(m)}\n    " + text.replace("\n", "\n    "))
-            if dry:
-                continue
-            kakao.send_memo(token, text, link=link)
-            record(con, m["id"], kind, "sent", ref)
-            changed = True
-        print(f"OK - 카카오 알림 {'점검' if dry else '발송'} {len(todo)}건")
-        return 0
+        for ch in channels(env):
+            c, f = run_channel(con, ch, now, dry)
+            changed, failed = changed or c, failed or f
+        return 1 if failed else 0
     finally:
         out = os.environ.get("GITHUB_OUTPUT")
         if out:

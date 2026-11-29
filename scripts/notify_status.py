@@ -48,7 +48,8 @@ def gh(method: str, path: str, body=None):
 
 
 def kakao(text: str) -> None:
-    """오류 알림 카톡. 실패해도 예외를 밖으로 내지 않음 (GitHub 이슈가 기본 알림 경로)."""
+    """오류 알림 카톡 + 텔레그램. 실패해도 예외를 밖으로 내지 않음 (GitHub 이슈가 기본 알림 경로)."""
+    telegram_alert(text)
     try:
         from common import load_env
         import kakao as kk
@@ -60,6 +61,21 @@ def kakao(text: str) -> None:
         print("카톡 오류 알림 전송")
     except Exception as e:  # noqa: BLE001
         print(f"카톡 오류 알림 실패 (GitHub 이슈로만 알림): {str(e)[:150]}")
+
+
+def telegram_alert(text: str) -> None:
+    """오류·복구 알림 텔레그램. 설정이 없거나 실패해도 예외를 밖으로 내지 않음."""
+    try:
+        from common import load_env
+        import telegram as tg
+        env = load_env()
+        if not tg.configured(env):
+            print("텔레그램 알림 건너뜀 (설정 없음)")
+            return
+        tg.send(env, text, button="사이트 열기")
+        print("텔레그램 오류 알림 전송")
+    except Exception as e:  # noqa: BLE001
+        print(f"텔레그램 오류 알림 실패 (GitHub 이슈로만 알림): {str(e)[:150]}")
 
 
 def kakao_text(title: str, failed: list, lines: list, number) -> str:

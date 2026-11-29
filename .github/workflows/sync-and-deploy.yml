@@ -71,6 +71,7 @@ jobs:
           KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
           GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}
         run: python scripts/check_privacy.py | tee "$REPORT_DIR/1_privacy.txt"
@@ -118,7 +119,7 @@ jobs:
             && { python etl/build_preview.py || echo "⚠ 다음 경기 프리뷰 생성 실패 — 이번 실행은 건너뜀" | tee -a "$REPORT_DIR/3_preview.txt"; } \
             && python scripts/summarize_match.py && python scripts/export_site_data.py; } 2>&1 | tee "$RUNNER_TEMP/etl.log"
 
-      - name: 3-1. 카카오톡 알림 (리마인드·일정 변경)
+      - name: 3-1. 경기 알림 — 카카오톡·텔레그램 (리마인드·일정 변경·결과)
         id: kakao
         if: ${{ !inputs.test_alert && steps.sources.outcome == 'success' && steps.etl.outcome != 'failure' }}
         continue-on-error: true   # 실패해도 이미 보낸 기록은 아래에서 커밋 (중복 발송 방지), 실패는 알림 이슈로
@@ -127,7 +128,9 @@ jobs:
           KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
           GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}   # 새 리프레시 토큰을 Secrets 에 자동 저장
-        run: python notify/send_kakao.py 2>&1 | tee "$REPORT_DIR/3_kakao.txt"
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python notify/send_alerts.py 2>&1 | tee "$REPORT_DIR/3_kakao.txt"
 
       - name: 4. 데이터 검증
         id: validate
@@ -143,6 +146,7 @@ jobs:
           KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
           GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           git add data/manutd.db site/data
           python scripts/check_privacy.py --staged | tee "$REPORT_DIR/5_staged.txt"
@@ -202,6 +206,8 @@ jobs:
           KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
           GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}       # 오류·복구 텔레그램 알림
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           OUT_PRIVACY: ${{ steps.privacy.outcome }}
           OUT_SOURCES: ${{ steps.testalert.outcome == 'failure' && 'failure' || steps.sources.outcome }}
           OUT_ETL: ${{ steps.etl.outcome }}
