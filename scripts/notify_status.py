@@ -4,6 +4,8 @@
   → GitHub 이메일 + GitHub 모바일 앱 푸시로 알림
   (같은 내용이 반복되면 새 알림을 만들지 않음, 내용이 바뀌면 댓글 추가)
 - 모두 정상이면 열려 있는 알림 이슈를 '정상 복구' 댓글과 함께 닫음
+  단, 데이터 수집(ETL)을 건너뛴 30분 주기 실행은 ETL 쪽 문제를 다시 점검하지 않았으므로
+  ETL 관련 이슈(scope:full 표시)는 닫지 않고 알림도 보내지 않음 (2026-12-13: 경고↔복구 반복 알림 방지)
 - 카톡 '나에게 보내기'로도 알림 (2026-11-15): 새 문제 발생·내용 변경·정상 복구 때만 1회.
   같은 문제가 계속되는 동안은 다시 보내지 않음. 카톡 전송이 실패해도 GitHub 이슈 알림은 그대로 (실행 실패로 보지 않음)
 
@@ -34,6 +36,10 @@ STEPS = [  # (환경변수, 이름)
     ("OUT_CALENDAR", "구글 캘린더 동기화"),
     ("OUT_ENCRYPT", "사이트 비밀번호 잠금 (SITE_PASSWORD 확인)"),
 ]
+# ETL 을 돌린 실행에서만 점검되는 단계·보고서 (이 문제는 ETL 을 다시 돌려야 복구 여부를 알 수 있음)
+FULL_ONLY_STEPS = ("OUT_ETL", "OUT_VALIDATE", "OUT_STAGED", "OUT_COMMIT", "OUT_CALENDAR")
+EVERY_RUN_REPORTS = ("3_kakao",)  # 3_ 로 시작하지만 매 실행 점검되는 보고서
+FULL_MARK = "<!-- scope:full -->"
 
 
 def gh(method: str, path: str, body=None):
@@ -100,11 +106,25 @@ def main() -> int:
     for f in sorted(rdir.glob("*.txt")):
         reports.append((f.stem, f.read_text(encoding="utf-8", errors="replace")))
     problem_lines = [ln.strip() for _, t in reports for ln in t.splitlines() if ln.strip().startswith(("✗", "⚠"))]
+    full_scope = (any(os.environ.get(k) in ("failure", "cancelled") for k in FULL_ONLY_STEPS)
+                  or any(stem.startswith(("3_", "4_", "5_", "7_")) and stem not in EVERY_RUN_REPORTS
+                         and any(ln.strip().startswith(("✗", "⚠")) for ln in t.splitlines())
+                         for stem, t in reports))
+    etl_skipped = os.environ.get("OUT_ETL") == "skipped"
     warn_only = not failed and problem_lines
 
     open_issues = gh("GET", f"/repos/{repo}/issues?state=open&labels={LABEL}&per_page=20") or []
 
     if not failed and not problem_lines:
+        if etl_skipped:
+            keep = []
+            for iss in open_issues:
+                last = gh("GET", f"/repos/{repo}/issues/{iss['number']}/comments?per_page=100") or []
+                if FULL_MARK in ((last[-1]["body"] if last else iss.get("body")) or ""):
+                    keep.append(iss)
+            if keep:
+                print(f"데이터 수집을 건너뛴 실행 — ETL 관련 이슈 #{keep[0]['number']} 는 다음 전체 동기화에서 다시 확인 (알림 없음)")
+            open_issues = [i for i in open_issues if i not in keep]
         for iss in open_issues:
             gh("POST", f"/repos/{repo}/issues/{iss['number']}/comments",
                {"body": f"✅ 정상 복구 — 모든 점검 통과\n\n실행 기록: {run_url}"})
@@ -128,7 +148,7 @@ def main() -> int:
     if privacy:
         body += ["> 공개되면 안 되는 값이 감지되어 **커밋·배포를 중단**했습니다. "
                  "이미 push 된 커밋이라면 해당 키를 즉시 재발급(폐기)하세요.", ""]
-    body += [f"실행 기록: {run_url}", "", f"<!-- fp:{fingerprint} -->"]
+    body += [f"실행 기록: {run_url}", "", f"<!-- fp:{fingerprint} -->"] + ([FULL_MARK] if full_scope else [])
     text = "\n".join(body)
 
     if open_issues:

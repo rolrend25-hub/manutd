@@ -132,8 +132,12 @@ def sync_managers(con, coach: dict | None, dry: bool) -> None:
         # 새 감독 부임일이 최근 21일 이내·미래이고 공식 감독이 바로 앞 감독이면 정상으로 보고 위키 기준 반영
         prev_row = sorted(rows, key=lambda r: r["start_date"] or "")[-2] if len(rows) > 1 else None
         fresh = (cur[0]["start_date"] or "") >= (datetime.now(timezone.utc) - timedelta(days=21)).strftime("%Y-%m-%d")
-        if fresh and prev_row and names_match(prev_row["name"], official):
-            print(f"  새 감독 {cur[0]['name']} ({cur[0]['start_date']} 부임) — 공식 데이터는 아직 전임 {official}, 갱신 대기 (정상)")
+        # 21일이 지나도 공식 데이터가 전임 감독 그대로인 경우: DB 가 이미 새 감독을 현직으로 반영했다면
+        # 공식 데이터 쪽 지연일 뿐이므로 경고하지 않고 로그만 (2026-12-13: 매일 같은 경고 반복 방지)
+        known = bool(old_cur) and names_match(old_cur, cur[0]["name"])
+        if (fresh or known) and prev_row and names_match(prev_row["name"], official):
+            why = "갱신 대기" if fresh else "DB 는 이미 반영, 공식 데이터 지연"
+            print(f"  새 감독 {cur[0]['name']} ({cur[0]['start_date']} 부임) — 공식 데이터는 아직 전임 {official}, {why} (정상)")
             official = f"{official} (갱신 대기)"
         else:
             alert(f"감독 정보 불일치: 위키백과 현직 '{cur[0]['name']}' ≠ 공식 '{official}' → 기존 데이터 유지, 확인 필요")
